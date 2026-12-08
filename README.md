@@ -1,5 +1,7 @@
 # Multi-task and Multi-modal Head and Neck Cancer Analysis: Label Quality, Distribution Effects, and Error Propagation (HECKTOR 2026)
 
+![Alt text](Hecktor_overview.pdf)
+
 Code for training and analysing an end-to-end model on HECKTOR 2026 PET/CT that jointly performs:
 
 | Task | Head | Metric |

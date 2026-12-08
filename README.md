@@ -47,4 +47,4 @@ Python 3.10, PyTorch, MONAI, SimpleITK, scikit-image, scikit-learn, scikit-survi
 
 ## Data
 
-HECKTOR 2026 data are not redistributed here; request access through the challenge. Adapt the data paths in the scripts to your setup.
+You may apply for data access through https://hecktor26.grand-challenge.org/data-download/

@@ -1,0 +1,133 @@
+#! /bin/bash
+# Evaluate the latest challenge checkpoint (best_challenge.pt) on each held-out center.
+# Does NOT train and does NOT resume. Skips centers that already have test_results/metrics.json.
+# Skip HMR by default (still training). CHB has no v2 run; HGJ weights were lost - both are reported and skipped.
+#
+#   sbatch /home/shahad.hardan/HECKTOR_2026_MIDL/model/slurm_job_eval_challenge
+#   SKIP=HMR,CHB sbatch ...          # extra skips (comma-separated)
+#   FORCE=1 sbatch ...               # overwrite existing test_results
+#
+#SBATCH --job-name=hecktor26_eval
+#SBATCH --output=/home/shahad.hardan/HECKTOR_2026_MIDL/model/logs/eval_challenge_%j.txt
+#SBATCH --nodes=1
+#SBATCH --ntasks=1
+#SBATCH --cpus-per-task=8
+#SBATCH --mem=44G
+#SBATCH --gres=gpu:1
+#SBATCH -q cscc-gpu-qos
+#SBATCH -p cscc-gpu-p
+
+source ~/miniconda3/etc/profile.d/conda.sh
+conda activate hecktor1
+
+CENTERS=(CHB CHUB CHUM CHUN CHUP CHUS CHUV HGJ HMR MDA USZ)
+SKIP=${SKIP:-HMR}                  # comma-separated; HMR is still training
+FORCE=${FORCE:-0}
+
+EPOCHS=${EPOCHS:-300}
+BATCH_SIZE=${BATCH_SIZE:-2}
+LR=${LR:-2e-4}
+SPATIAL_SIZE=${SPATIAL_SIZE:-"160 160 224"}
+USE_UNCERTAINTY=${USE_UNCERTAINTY:-False}
+MERGE_T0=${MERGE_T0:-True}
+TN_HEAD=${TN_HEAD:-shallow}
+VAL_SPLIT=${VAL_SPLIT:-stratified}
+LAM_SEG=${LAM_SEG:-0.25}
+LAM_TN=${LAM_TN:-0.35}
+LAM_COX=${LAM_COX:-0.40}
+
+DATA_DIR=/home/shahad.hardan/HECKTOR_2026_MIDL/data
+EHR_CSV=${EHR_CSV:-${DATA_DIR}/ehr_combined_2026_all_regenerated.csv}
+PATHS_CSV=${PATHS_CSV:-${DATA_DIR}/paths_2026_all_regenerated.csv}
+CODE_DIR=/home/shahad.hardan/HECKTOR_2026_MIDL/model
+OUT_ROOT=/nfs-stor/shahad.hardan/runs_hecktor2026_loco
+SIZE_TAG=$(echo ${SPATIAL_SIZE} | tr ' ' 'x')
+if [ "${MERGE_T0}" = "True" ]; then TTAG="T4c"; else TTAG="T5c"; fi
+if [ "${USE_UNCERTAINTY}" = "True" ]; then WTAG="uncertainty"; else WTAG="w${LAM_SEG}-${LAM_TN}-${LAM_COX}"; fi
+if [ "${VAL_SPLIT}" = "stratified" ]; then VTAG="_valstrat"; else VTAG=""; fi
+RUN_NAME=${RUN_NAME:-unet_tn${TN_HEAD}_coxdeep_regenT_ep${EPOCHS}_bs${BATCH_SIZE}_lr${LR}_${SIZE_TAG}_${TTAG}_${WTAG}${VTAG}}
+RUN_DIR="${OUT_ROOT}/${RUN_NAME}"
+
+echo "Evaluating challenge checkpoints in ${RUN_DIR}"
+echo "SKIP=${SKIP}  FORCE=${FORCE}"
+echo "CUDA_VISIBLE_DEVICES = ${CUDA_VISIBLE_DEVICES:-not-set}"
+date
+nvidia-smi
+cd "${CODE_DIR}"
+
+IFS=',' read -r -a SKIP_ARR <<< "${SKIP}"
+is_skipped() {
+  local c="$1"
+  for s in "${SKIP_ARR[@]}"; do
+    [ "$s" = "$c" ] && return 0
+  done
+  return 1
+}
+
+FORCE_FLAG=()
+if [ "${FORCE}" = "1" ]; then
+  FORCE_FLAG=(--force_eval)
+fi
+
+n_ok=0
+n_skip=0
+n_fail=0
+for CENTER in "${CENTERS[@]}"; do
+  FOLD="${RUN_DIR}/heldout_${CENTER}"
+  CKPT="${FOLD}/best_challenge.pt"
+  METRICS="${FOLD}/test_results/metrics.json"
+
+  echo
+  echo "========== ${CENTER} =========="
+  if is_skipped "${CENTER}"; then
+    echo "[SKIP] ${CENTER}: listed in SKIP=${SKIP}"
+    n_skip=$((n_skip + 1))
+    continue
+  fi
+  if [ ! -d "${FOLD}" ]; then
+    echo "[SKIP] ${CENTER}: no fold folder ${FOLD}"
+    n_skip=$((n_skip + 1))
+    continue
+  fi
+  if [ ! -f "${CKPT}" ]; then
+    echo "[SKIP] ${CENTER}: no ${CKPT} (training never reached epoch 50, or still running)"
+    n_skip=$((n_skip + 1))
+    continue
+  fi
+  if [ -f "${METRICS}" ] && [ "${FORCE}" != "1" ]; then
+    echo "[SKIP] ${CENTER}: ${METRICS} already exists"
+    n_skip=$((n_skip + 1))
+    continue
+  fi
+
+  echo "Evaluating ${CKPT}"
+  python run_loco.py \
+    --heldout_center "${CENTER}" \
+    --ehr_csv "${EHR_CSV}" \
+    --paths_csv "${PATHS_CSV}" \
+    --out_root "${OUT_ROOT}" \
+    --run_name "${RUN_NAME}" \
+    --epochs "${EPOCHS}" \
+    --batch_size "${BATCH_SIZE}" \
+    --lr "${LR}" \
+    --spatial_size ${SPATIAL_SIZE} \
+    --use_uncertainty "${USE_UNCERTAINTY}" \
+    --merge_t0_into_t1 "${MERGE_T0}" \
+    --lam_seg "${LAM_SEG}" --lam_tn "${LAM_TN}" --lam_cox "${LAM_COX}" \
+    --tn_head "${TN_HEAD}" --val_split "${VAL_SPLIT}" \
+    --num_workers 4 \
+    --eval_only \
+    "${FORCE_FLAG[@]}"
+  if [ $? -eq 0 ]; then
+    n_ok=$((n_ok + 1))
+  else
+    echo "[FAIL] ${CENTER}"
+    n_fail=$((n_fail + 1))
+  fi
+done
+
+echo
+echo "========== summary table =========="
+python summarize_loco.py --run_dir "${RUN_DIR}" --expected_centers "${CENTERS[@]}"
+
+echo "Done at $(date) | evaluated=${n_ok} skipped=${n_skip} failed=${n_fail}"

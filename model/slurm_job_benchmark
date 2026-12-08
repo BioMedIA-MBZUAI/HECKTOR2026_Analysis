@@ -1,0 +1,20 @@
+#! /bin/bash
+# Short GPU job: peak memory + step time of the LOCO training step for several spatial sizes.
+#   sbatch /home/shahad.hardan/HECKTOR_2026_MIDL/model/slurm_job_benchmark
+#
+#SBATCH --job-name=hecktor26_membench
+#SBATCH --output=/home/shahad.hardan/HECKTOR_2026_MIDL/model/logs/membench_%j.txt
+#SBATCH --nodes=1
+#SBATCH --ntasks=1
+#SBATCH --cpus-per-task=8
+#SBATCH --mem=32G
+#SBATCH --gres=gpu:1
+#SBATCH --time=00:20:00
+#SBATCH -q cscc-gpu-qos
+#SBATCH -p cscc-gpu-p
+
+source ~/miniconda3/etc/profile.d/conda.sh
+conda activate hecktor1
+cd /home/shahad.hardan/HECKTOR_2026_MIDL/model
+nvidia-smi
+python benchmark_memory.py --batch_size 2

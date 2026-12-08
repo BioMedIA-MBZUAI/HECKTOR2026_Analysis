@@ -1,0 +1,30 @@
+#! /bin/bash
+# Pre-specified checkpoint ensemble (top-5 best_challenge snapshots by VALIDATION score) on the challenge test
+# split, plus the per-checkpoint spread analysis (all challenge/legacy snapshots + last.pt, evaluated alone).
+# Writes <run_dir>/test_results_ensemble/{metrics.json, predictions.csv, members.csv, member_predictions/}.
+#
+#   sbatch /home/shahad.hardan/HECKTOR_2026_MIDL/model/slurm_job_ensemble_challenge
+#   TOP_K=5 RUN_NAME=<other run> sbatch ...
+#
+#SBATCH --job-name=hecktor26_ens
+#SBATCH --output=/home/shahad.hardan/HECKTOR_2026_MIDL/model/logs/ensemble_%j.txt
+#SBATCH --nodes=1
+#SBATCH --ntasks=1
+#SBATCH --cpus-per-task=8
+#SBATCH --mem=44G
+#SBATCH --gres=gpu:1
+#SBATCH -q cscc-gpu-qos
+#SBATCH -p cscc-gpu-p
+
+source ~/miniconda3/etc/profile.d/conda.sh
+conda activate hecktor1
+
+TOP_K=${TOP_K:-5}
+RUN_NAME=${RUN_NAME:-unet_tnshallow_coxdeep_challenge_ep300_bs2_lr2e-4_160x160x224_T4c_w0.25-0.35-0.40}
+RUN_DIR=/nfs-stor/shahad.hardan/runs_hecktor2026_challenge/${RUN_NAME}
+
+cd /home/shahad.hardan/HECKTOR_2026_MIDL/model
+date
+nvidia-smi
+python ensemble_challenge.py --run_dir "${RUN_DIR}" --top_k "${TOP_K}" --num_workers 4
+date

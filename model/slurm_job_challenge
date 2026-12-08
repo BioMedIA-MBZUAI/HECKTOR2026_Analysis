@@ -1,0 +1,82 @@
+#! /bin/bash
+# Official HECKTOR 2026 challenge split (train / val / test from the EHR `split` column).
+# ONE job (not an array). Same model settings as the LOCO v2 runs.
+#
+#   sbatch /home/shahad.hardan/HECKTOR_2026_MIDL/model/slurm_job_challenge
+#   # resume later:
+#   sbatch /home/shahad.hardan/HECKTOR_2026_MIDL/model/slurm_job_challenge
+#   # eval only (after training has a best_challenge.pt):
+#   EVAL_ONLY=1 sbatch /home/shahad.hardan/HECKTOR_2026_MIDL/model/slurm_job_challenge
+#
+#SBATCH --job-name=hecktor26_chal
+#SBATCH --output=/home/shahad.hardan/HECKTOR_2026_MIDL/model/logs/challenge_%j.txt
+#SBATCH --nodes=1
+#SBATCH --ntasks=1
+#SBATCH --cpus-per-task=8
+#SBATCH --mem=44G
+#SBATCH --gres=gpu:1
+#SBATCH -q cscc-gpu-qos
+#SBATCH -p cscc-gpu-p
+
+source ~/miniconda3/etc/profile.d/conda.sh
+conda activate hecktor1
+
+EPOCHS=${EPOCHS:-300}
+BATCH_SIZE=${BATCH_SIZE:-2}
+LR=${LR:-2e-4}
+SPATIAL_SIZE=${SPATIAL_SIZE:-"160 160 224"}
+USE_UNCERTAINTY=${USE_UNCERTAINTY:-False}
+MERGE_T0=${MERGE_T0:-True}
+TN_HEAD=${TN_HEAD:-shallow}
+LAM_SEG=${LAM_SEG:-0.25}
+LAM_TN=${LAM_TN:-0.35}
+LAM_COX=${LAM_COX:-0.40}
+EVAL_ONLY=${EVAL_ONLY:-0}
+
+DATA_DIR=/home/shahad.hardan/HECKTOR_2026_MIDL/data
+EHR_CSV=${EHR_CSV:-${DATA_DIR}/ehr_combined_2026_all_regenerated.csv}
+PATHS_CSV=${PATHS_CSV:-${DATA_DIR}/paths_2026_all_regenerated.csv}
+CODE_DIR=/home/shahad.hardan/HECKTOR_2026_MIDL/model
+OUT_ROOT=/nfs-stor/shahad.hardan/runs_hecktor2026_challenge
+
+SIZE_TAG=$(echo ${SPATIAL_SIZE} | tr ' ' 'x')
+if [ "${MERGE_T0}" = "True" ]; then TTAG="T4c"; else TTAG="T5c"; fi
+if [ "${USE_UNCERTAINTY}" = "True" ]; then WTAG="uncertainty"; else WTAG="w${LAM_SEG}-${LAM_TN}-${LAM_COX}"; fi
+RUN_NAME=${RUN_NAME:-unet_tn${TN_HEAD}_coxdeep_challenge_ep${EPOCHS}_bs${BATCH_SIZE}_lr${LR}_${SIZE_TAG}_${TTAG}_${WTAG}}
+
+echo "Challenge split run -> ${OUT_ROOT}/${RUN_NAME}"
+echo "CUDA_VISIBLE_DEVICES = ${CUDA_VISIBLE_DEVICES:-not-set}"
+date
+nvidia-smi
+cd "${CODE_DIR}"
+
+if [ ! -f "${EHR_CSV}" ] || [ ! -f "${PATHS_CSV}" ]; then
+  echo "Missing data tables (${EHR_CSV}, ${PATHS_CSV})" >&2
+  exit 1
+fi
+
+EXTRA=()
+if [ "${EVAL_ONLY}" = "1" ]; then
+  EXTRA+=(--eval_only)
+  [ "${FORCE:-0}" = "1" ] && EXTRA+=(--force_eval)   # overwrite existing test_results (same checkpoint)
+else
+  EXTRA+=(--resume --wandb)
+fi
+
+python run_challenge.py \
+  --ehr_csv "${EHR_CSV}" \
+  --paths_csv "${PATHS_CSV}" \
+  --out_root "${OUT_ROOT}" \
+  --run_name "${RUN_NAME}" \
+  --epochs "${EPOCHS}" \
+  --batch_size "${BATCH_SIZE}" \
+  --lr "${LR}" \
+  --spatial_size ${SPATIAL_SIZE} \
+  --use_uncertainty "${USE_UNCERTAINTY}" \
+  --merge_t0_into_t1 "${MERGE_T0}" \
+  --lam_seg "${LAM_SEG}" --lam_tn "${LAM_TN}" --lam_cox "${LAM_COX}" \
+  --tn_head "${TN_HEAD}" \
+  --num_workers 4 \
+  "${EXTRA[@]}"
+
+echo "Finished challenge run at $(date)"

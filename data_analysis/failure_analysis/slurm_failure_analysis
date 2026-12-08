@@ -1,0 +1,22 @@
+#! /bin/bash
+# Failure analysis (ours vs top-2 modular teams): step 1 extraction (~5 min), step 2 statistics + figures. CPU job.
+#   sbatch /home/shahad.hardan/HECKTOR_2026_MIDL/data_analysis/failure_analysis/slurm_failure_analysis
+#   OURS=ours_ep057 sbatch ...     # A2-C9 with ep057 as the end-to-end model (results_ours_ep057/); also ours_ens
+#   SKIP_EXTRACT=1 sbatch ...      # re-run only the statistics/figures
+# Results: failure_analysis/out/results/summary.md + figures/tables
+#SBATCH --job-name=hecktor26_fa
+#SBATCH --output=/home/shahad.hardan/HECKTOR_2026_MIDL/data_analysis/logs/failure_analysis_%j.txt
+#SBATCH --nodes=1
+#SBATCH --ntasks=1
+#SBATCH --mem=96G
+#SBATCH --cpus-per-task=24
+#SBATCH -q cscc-cpu-qos
+#SBATCH -p cscc-cpu-p
+
+source /home/shahad.hardan/miniconda3/etc/profile.d/conda.sh
+conda activate hecktor1
+cd /home/shahad.hardan/HECKTOR_2026_MIDL/data_analysis/failure_analysis
+date
+[ "${SKIP_EXTRACT:-0}" = "1" ] || python -W ignore extract_cases.py --workers 20
+python analyze.py --ours ${OURS:-ours}
+date

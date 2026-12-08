@@ -8,8 +8,6 @@ Code for training and analysing an end-to-end model on HECKTOR 2026 PET/CT that 
 | T / N staging | deep tabular + image head | balanced accuracy |
 | Recurrence-free survival | deep Cox PH | C-index |
 
-Mask properties (tumour size, node count and size) are extracted on the fly from the predicted segmentation and fed to the staging and prognosis heads. The task losses are combined with fixed weights (0.25 / 0.35 / 0.40, the official challenge weighting) or with Kendall uncertainty weighting.
-
 ## Repository layout
 
 ```

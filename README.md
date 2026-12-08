@@ -16,7 +16,7 @@ Mask properties (tumour size, node count and size) are extracted on the fly from
 preprocessing_data/      PET/CT → nnU-Net raw format; mask-derived T-stage regeneration
 data/regeneration_code/  rules that regenerate T/N from ground-truth masks (AJCC 7th)
 model/                   dataset, model, losses, training and evaluation
-data_analysis/           clinical baselines, LOCO, subgroups, KM curves, paper figures
+data_analysis/           clinical baselines, LOCO, subgroups, KM / log-rank analysis
   failure_analysis/      comparison with the top modular challenge teams
 ```
 
@@ -35,11 +35,11 @@ python model/ensemble_challenge.py ...               # checkpoint ensemble on th
 |---|---|
 | `build_clinical_table.py`, `clinical_prognosis.py` | clinical-only Cox / RSF / ICARE, recorded vs regenerated TN |
 | `plot_tn_confusion.py`, `plot_km.py` | recorded vs regenerated TN: confusion matrices and KM curves |
-| `annotation_masks.py`, `plot_annotation_diff.py` | inter-annotator variability and its effect on N stage |
+| `annotation_masks.py` | inter-annotator variability and its effect on T/N stage |
 | `loco_analysis.py` | per-center generalisation |
-| `subgroup_analysis.py`, `subgroup_forest.py` | test-set subgroup analysis |
+| `subgroup_analysis.py` | test-set subgroup analysis |
 | `ensemble_metrics.py`, `collect_results.py` | result tables |
-| `failure_analysis/` | per-case / per-node failure analysis and qualitative figures |
+| `failure_analysis/` | per-case / per-node failure analysis vs the top modular teams |
 
 ## Requirements
 
